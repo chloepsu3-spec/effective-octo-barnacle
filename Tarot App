@@ -1,0 +1,254 @@
+import React, { useEffect, useState } from 'react';
+
+// TarotLearner - Single-file React component (default export)
+// Tailwind CSS assumed available. Uses localStorage to persist progress and calendar.
+// This is a starting point you can expand: add full 78-card dataset, images, audio, SRS, etc.
+
+const SAMPLE_CARDS = [
+  {
+    id: '0_fool',
+    name: 'El Lloc (The Fool)',
+    keywords: ['aventura', 'inici', 'inocència'],
+    meaning: {
+      upright: 'Novos començaments, espontaneïtat, confiança en el camí.',
+      reversed: 'Imprudència, por al canvi, manca de planificació.'
+    }
+  },
+  {
+    id: '1_magician',
+    name: 'El Màg (The Magician)',
+    keywords: ['habilitats', 'recursos', 'voluntat'],
+    meaning: {
+      upright: 'Capacitat d’actuar, talent, fer servir recursos per crear.',
+      reversed: 'Manipulació, potencial desaprofitat, confusió.'
+    }
+  },
+  {
+    id: '2_highpriestess',
+    name: 'La Sacerdotessa (High Priestess)',
+    keywords: ['intuïció', 'silenci', 'subconscient'],
+    meaning: {
+      upright: 'Escolta la intuïció, misteri interior, sabiduría silenciosa.',
+      reversed: 'Bloqueig intuïtiu, desconnexió amb la intuïció.'
+    }
+  },
+  {
+    id: '3_empress',
+    name: 'L’Emperadriu (The Empress)',
+    keywords: ['abundància', 'creixement', 'cures'],
+    meaning: {
+      upright: 'Fertilitat, creativitat, cura i abundància.',
+      reversed: 'Estancament creatiu, sobreprotecció.'
+    }
+  }
+];
+
+const STORAGE_KEYS = {
+  PROGRESS: 'tarot_progress_v1',
+  SCHEDULE: 'tarot_schedule_v1'
+};
+
+export default function TarotLearnerApp() {
+  const [cards] = useState(SAMPLE_CARDS);
+  const [selectedCard, setSelectedCard] = useState(cards[0]);
+  const [progress, setProgress] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.PROGRESS)) || {};
+    } catch { return {}; }
+  });
+  const [schedule, setSchedule] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEDULE)) || {};
+    } catch { return {}; }
+  });
+  const [datePicker, setDatePicker] = useState('');
+  const [dailyCard, setDailyCard] = useState(null);
+  const [filter, setFilter] = useState('all');
+
+  // Persist data
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(progress));
+  }, [progress]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(schedule));
+  }, [schedule]);
+
+  // Choose today's card from schedule or random
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0,10);
+    if (schedule[today]) {
+      const card = cards.find(c => c.id === schedule[today]);
+      if (card) setDailyCard(card);
+    } else {
+      // If none scheduled, set null (user can draw random)
+      setDailyCard(null);
+    }
+  }, [schedule, cards]);
+
+  function markLearned(cardId) {
+    const current = progress[cardId] || { learned: 0, lastPracticed: null };
+    const now = new Date().toISOString();
+    const updated = { ...progress, [cardId]: { ...current, learned: (current.learned || 0) + 1, lastPracticed: now } };
+    setProgress(updated);
+  }
+
+  function scheduleCardOnDate(cardId, date) {
+    if (!date) return;
+    const updated = { ...schedule, [date]: cardId };
+    setSchedule(updated);
+  }
+
+  function unscheduleDate(date) {
+    const updated = { ...schedule };
+    delete updated[date];
+    setSchedule(updated);
+  }
+
+  function drawRandomCard() {
+    const idx = Math.floor(Math.random() * cards.length);
+    setDailyCard(cards[idx]);
+  }
+
+  function progressSummary() {
+    const total = cards.length;
+    const learnedCount = Object.keys(progress).filter(k => (progress[k].learned || 0) > 0).length;
+    return { total, learnedCount };
+  }
+
+  const { total, learnedCount } = progressSummary();
+
+  const visibleCards = cards.filter(c => {
+    if (filter === 'all') return true;
+    if (filter === 'learned') return (progress[c.id] && progress[c.id].learned > 0);
+    if (filter === 'new') return !(progress[c.id] && progress[c.id].learned > 0);
+    return true;
+  });
+
+  return (
+    <div className="min-h-screen p-6 bg-gradient-to-b from-slate-50 to-slate-100 text-slate-900">
+      <header className="max-w-4xl mx-auto mb-6">
+        <h1 className="text-3xl font-extrabold">TarotLearner — Aprèn Tarot amb IA</h1>
+        <p className="text-sm text-slate-600">Estudia significats, registra el progrés i programa una carta diària.</p>
+      </header>
+
+      <main className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Left: Card Library */}
+        <section className="md:col-span-1 bg-white p-4 rounded-2xl shadow">
+          <h2 className="font-bold mb-2">Biblioteca de cartes</h2>
+          <div className="flex gap-2 mb-3">
+            <select value={filter} onChange={e => setFilter(e.target.value)} className="border p-2 rounded">
+              <option value="all">Totes</option>
+              <option value="new">Noves</option>
+              <option value="learned">Aprenudes</option>
+            </select>
+            <button className="ml-auto p-2 bg-slate-200 rounded" onClick={() => { setFilter('all'); }}>Reset</button>
+          </div>
+          <ul className="space-y-2 max-h-96 overflow-auto">
+            {visibleCards.map(card => (
+              <li key={card.id} className="p-2 rounded hover:bg-slate-50 cursor-pointer" onClick={() => setSelectedCard(card)}>
+                <div className="flex justify-between items-center">
+                  <div>
+                    <div className="font-semibold">{card.name}</div>
+                    <div className="text-xs text-slate-500">{card.keywords.join(' · ')}</div>
+                  </div>
+                  <div className="text-xs text-slate-400">{(progress[card.id] && progress[card.id].learned) || 0}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Middle: Study / Daily */}
+        <section className="md:col-span-1 bg-white p-4 rounded-2xl shadow">
+          <h2 className="font-bold mb-2">Estudiar carta</h2>
+          <div className="mb-3">
+            <label className="text-sm">Seleccionada:</label>
+            <div className="p-3 border rounded mt-1">
+              <div className="font-bold">{selectedCard.name}</div>
+              <div className="text-xs text-slate-500">{selectedCard.keywords.join(', ')}</div>
+              <div className="mt-2 text-sm">
+                <strong>Upright:</strong> {selectedCard.meaning.upright}
+                <br />
+                <strong>Reversed:</strong> {selectedCard.meaning.reversed}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button className="px-3 py-1 bg-indigo-600 text-white rounded" onClick={() => markLearned(selectedCard.id)}>Marca com practicat</button>
+                <button className="px-3 py-1 border rounded" onClick={() => drawRandomCard()}>Tira aleatòria</button>
+              </div>
+            </div>
+          </div>
+
+          <h3 className="font-semibold mt-4">Carta del dia</h3>
+          <div className="p-3 border rounded mt-1">
+            {dailyCard ? (
+              <div>
+                <div className="font-bold">{dailyCard.name}</div>
+                <div className="text-xs text-slate-500">{dailyCard.keywords.join(', ')}</div>
+                <div className="mt-2 text-sm">{dailyCard.meaning.upright}</div>
+                <div className="mt-3">
+                  <button className="px-3 py-1 bg-emerald-600 text-white rounded" onClick={() => markLearned(dailyCard.id)}>Heu practicat avui</button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-sm text-slate-500">Cap carta programada avui. Pots fer una tirada aleatòria o programar una.</div>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <label className="text-sm">Programa una carta per data</label>
+            <div className="flex gap-2 mt-2">
+              <input type="date" value={datePicker} onChange={e => setDatePicker(e.target.value)} className="border p-2 rounded" />
+              <select value={selectedCard.id} onChange={e => setSelectedCard(cards.find(c => c.id === e.target.value))} className="border p-2 rounded">
+                {cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <button className="px-3 py-1 bg-blue-600 text-white rounded" onClick={() => { scheduleCardOnDate(selectedCard.id, datePicker); setDatePicker(''); }}>Programar</button>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Les dates es guarden localment al navegador.</div>
+          </div>
+        </section>
+
+        {/* Right: Progress & Calendar overview */}
+        <section className="md:col-span-1 bg-white p-4 rounded-2xl shadow">
+          <h2 className="font-bold mb-2">Progrés</h2>
+          <div className="p-3 border rounded">
+            <div>Total cartes: <strong>{total}</strong></div>
+            <div>Aprenudes: <strong>{learnedCount}</strong></div>
+            <div className="mt-3">
+              <button className="px-3 py-1 bg-slate-800 text-white rounded" onClick={() => { localStorage.removeItem(STORAGE_KEYS.PROGRESS); setProgress({}); }}>Reset Progrés</button>
+            </div>
+          </div>
+
+          <h3 className="font-semibold mt-4">Calendari programacions</h3>
+          <div className="mt-2 space-y-2">
+            {Object.keys(schedule).length === 0 ? (
+              <div className="text-sm text-slate-500">Cap programació guardada.</div>
+            ) : (
+              Object.entries(schedule).sort().map(([d, cardId]) => {
+                const card = cards.find(c => c.id === cardId) || { name: cardId };
+                return (
+                  <div key={d} className="flex justify-between items-center p-2 border rounded">
+                    <div>
+                      <div className="text-sm font-medium">{d}</div>
+                      <div className="text-xs text-slate-500">{card.name}</div>
+                    </div>
+                    <div>
+                      <button className="px-2 py-1 text-xs border rounded mr-2" onClick={() => setDailyCard(card)}>Veure</button>
+                      <button className="px-2 py-1 text-xs bg-red-500 text-white rounded" onClick={() => unscheduleDate(d)}>Esborrar</button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="mt-4 text-xs text-slate-500">Les dades es guarden localment. Exporta si necessites migrar-les.</div>
+        </section>
+
+      </main>
+
+      <footer className="max-w-4xl mx-auto mt-6 text-center text-xs text-slate-500">
+        Prototip: amplia la base de dades amb les 78 cartes i afegeix multimèdia per a una experiència completa.
+      </footer>
+    </div>
+  );
+}
